@@ -4,10 +4,8 @@ import math
 
 import awkward as ak
 import pytest
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DependencyContext
 
 from fasthep_carpenter.operations.build_lepton_met_candidate import (
     BUILD_LEPTON_MET_CANDIDATE_SPEC,

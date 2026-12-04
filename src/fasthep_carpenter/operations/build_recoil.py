@@ -6,12 +6,10 @@ from typing import Any
 
 import awkward as ak
 import numpy as np
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.expr import eval_expr
+from hepflow.model.data_flow import DependencyContext
 from hepflow.registry.defaults import default_expr_registry
-from hepflow.runtime.engine import eval_expr
 
 RECOIL_FIELDS = {"pt", "phi", "eta", "mass"}
 

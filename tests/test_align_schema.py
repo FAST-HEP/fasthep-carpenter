@@ -9,11 +9,9 @@ import numpy as np
 import pytest
 import yaml
 from hepflow.api import normalise_workflow_file
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
 from hepflow.compiler.plan import build_plan_from_normalized
+from hepflow.model.data_flow import DependencyContext
 from hepflow.runtime import ComponentContext
 
 from fasthep_carpenter.operations.align_schema import (

@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Any
 
 import awkward as ak
-from hepflow.runtime.records import branch_to_segments
+
+from fasthep_carpenter.records import branch_to_segments
 
 
 def materialize_selection_flag(
