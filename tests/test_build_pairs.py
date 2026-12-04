@@ -3,10 +3,8 @@ from __future__ import annotations
 import math
 
 import awkward as ak
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DependencyContext
 
 from fasthep_carpenter.operations.build_pairs import (
     BUILD_PAIRS_SPEC,

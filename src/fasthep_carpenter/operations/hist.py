@@ -5,8 +5,8 @@ from typing import Any
 import awkward as ak
 import hist
 from hepflow.compiler.expr_symbols import data_symbols_in_expr
+from hepflow.expr import eval_expr
 from hepflow.model.data_flow import DataDependencyResult
-from hepflow.runtime.engine import eval_expr
 
 HIST_SPEC = {
     "name": "hep.hist",

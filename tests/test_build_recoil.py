@@ -5,10 +5,8 @@ import math
 import awkward as ak
 import numpy as np
 import pytest
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DependencyContext
 
 from fasthep_carpenter.operations.build_recoil import (
     BUILD_RECOIL_SPEC,

@@ -4,10 +4,8 @@ from typing import Any
 
 import awkward as ak
 import pytest
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DependencyContext
 
 from fasthep_carpenter.expr_helpers import leading
 from fasthep_carpenter.operations.choose import (

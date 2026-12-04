@@ -4,9 +4,9 @@ from typing import Any
 
 import awkward as ak
 from hepflow.compiler.expr_symbols import data_symbols_in_expr
+from hepflow.expr import eval_expr
 from hepflow.model.data_flow import DataDependencyResult
 from hepflow.registry.defaults import default_expr_registry
-from hepflow.runtime.engine import eval_expr
 
 from fasthep_carpenter.operations._selection import (
     _required_output,

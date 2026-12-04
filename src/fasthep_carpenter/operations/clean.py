@@ -20,10 +20,8 @@ from typing import Any
 
 import awkward as ak
 import vector
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DependencyContext
 from hepflow.registry.defaults import default_expr_registry
 
 vector.register_awkward()

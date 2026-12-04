@@ -6,11 +6,8 @@ from pathlib import Path
 import awkward as ak
 import pytest
 import yaml
-from hepflow.compiler.data_flow import (
-    DependencyContext,
-    parse_component_data_dependencies,
-)
-from hepflow.model.data_flow import DataDependencyResult
+from hepflow.compiler.dependency_rules import parse_component_data_dependencies
+from hepflow.model.data_flow import DataDependencyResult, DependencyContext
 from hepflow.runtime import ComponentContext
 
 from fasthep_carpenter.operations.select_objects import (

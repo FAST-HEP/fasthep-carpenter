@@ -5,8 +5,8 @@ from typing import Any
 import awkward as ak
 import numpy as np
 from hepflow.compiler.expr_symbols import data_symbols_in_expr
+from hepflow.expr import eval_expr
 from hepflow.model.data_flow import DataDependencyResult
-from hepflow.runtime.engine import eval_expr
 
 DI_OBJECT_MASS_SPEC = {
     "name": "hep.di_object_mass",
