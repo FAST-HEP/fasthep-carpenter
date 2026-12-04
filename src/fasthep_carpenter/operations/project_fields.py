@@ -4,7 +4,8 @@ from typing import Any
 
 import awkward as ak
 from hepflow.model.data_flow import DataDependencyResult
-from hepflow.runtime.records import get_field_by_branch
+
+from fasthep_carpenter.records import get_field_by_branch
 
 PROJECT_FIELDS_SPEC = {
     "name": "core.project_fields",
