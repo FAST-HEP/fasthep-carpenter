@@ -1,13 +1,14 @@
 """Persistence capabilities for carpenter's products (see fasthep-flow ``persistence.md``).
 
-Histograms are stored as data-only JSON (``histogram.data`` version 1): the axes, the
+Histograms are stored as data-only JSON (``histogram.data`` version 2): the axes, the
 storage type, and the values and variances including flow bins. Nothing is pickled, and
 an axis or storage type carpenter does not create is refused rather than approximated.
+Flow's payload helper writes the file (``format_version`` "2", the product identity and the
+value, atomically) and refuses whatever JSON would change, naming the product.
 """
 
 from __future__ import annotations
 
-import json
 import math
 import warnings
 from collections.abc import Sequence
@@ -16,11 +17,13 @@ from typing import Any
 
 import hist
 import numpy as np
-from hepflow.model.persistence import SavedPayload, SaveOutcome
+from hepflow.model.persistence import (
+    SaveOutcome,
+    load_json_payload,
+    save_json_payload,
+)
 
-HISTOGRAM_FORMAT_VERSION = "1"
 HISTOGRAM_PAYLOAD = "hist.json"
-CUTFLOW_FORMAT_VERSION = "1"
 CUTFLOW_PAYLOAD = "cutflow.json"
 
 _NON_FINITE = {"nan": math.nan, "inf": math.inf, "-inf": -math.inf}
@@ -35,10 +38,9 @@ def save_histogram(
     identity: dict[str, Any],
 ) -> SaveOutcome:
     """Write ``value`` as ``hist.json`` below ``root``."""
-    del params, identity
+    del params
     storage = _storage_name(value)
     document: dict[str, Any] = {
-        "format_version": HISTOGRAM_FORMAT_VERSION,
         "storage": storage,
         "axes": [_axis_to_dict(axis) for axis in value.axes],
     }
@@ -52,15 +54,13 @@ def save_histogram(
     document["name"] = raw.pop("name", None)
     document["label"] = raw.pop("label", None)
     if raw:
-        document["attributes"] = _strict(raw, "histogram attributes")
+        document["attributes"] = raw
     metadata = _histogram_metadata(value)
     if metadata is not None:
-        document["metadata"] = _strict(metadata, "histogram metadata")
-    root.mkdir(parents=True, exist_ok=True)
-    (root / HISTOGRAM_PAYLOAD).write_text(
-        json.dumps(document, sort_keys=True), encoding="utf-8"
+        document["metadata"] = metadata
+    return save_json_payload(
+        document, root=root, identity=identity, name=HISTOGRAM_PAYLOAD
     )
-    return SaveOutcome(payloads=(SavedPayload(HISTOGRAM_PAYLOAD, role="data"),))
 
 
 def load_histogram(
@@ -73,12 +73,7 @@ def load_histogram(
 ) -> hist.Hist:
     """Rebuild the histogram from the ``hist.json`` payload."""
     del root, params, variant, locator
-    document = json.loads(Path(payloads[0]).read_text(encoding="utf-8"))
-    if document.get("format_version") != HISTOGRAM_FORMAT_VERSION:
-        raise ValueError(
-            f"histogram.data format_version {document.get('format_version')!r} is not "
-            f"{HISTOGRAM_FORMAT_VERSION!r}"
-        )
+    document = load_json_payload(payloads)
     axes = [_axis_from_dict(item) for item in document["axes"]]
     storage = document["storage"]
     options = {"name": document.get("name"), "label": document.get("label")}
@@ -129,9 +124,9 @@ def _axis_to_dict(axis: Any) -> dict[str, Any]:
     }
     raw.pop("name", None)
     if raw:
-        common["attributes"] = _strict(raw, f"axis {axis.name!r} attributes")
+        common["attributes"] = raw
     if axis.metadata is not None:
-        common["metadata"] = _strict(axis.metadata, f"axis {axis.name!r} metadata")
+        common["metadata"] = axis.metadata
     if kind == "Regular":
         if getattr(axis, "transform", None) is not None:
             raise ValueError(
@@ -221,19 +216,6 @@ def _histogram_metadata(value: hist.Hist) -> Any:
         return value.metadata
 
 
-def _strict(value: Any, where: str) -> Any:
-    """``value`` if JSON stores it unchanged; otherwise refuse (no silent change)."""
-    try:
-        if json.loads(json.dumps(value, allow_nan=False)) == value:
-            return value
-    except (TypeError, ValueError):
-        pass
-    raise ValueError(
-        f"histogram.data cannot store {where} unchanged as JSON (tuples, non-string "
-        f"keys, non-finite numbers and objects are refused): {value!r}"
-    )
-
-
 def save_cutflow(
     value: dict[str, Any],
     *,
@@ -242,28 +224,12 @@ def save_cutflow(
     identity: dict[str, Any],
 ) -> SaveOutcome:
     """Write a cutflow dict as ``cutflow.json``, keeping key and row order."""
-    del params, identity
+    del params
     if not isinstance(value, dict):
         raise ValueError(f"cutflow.json stores a dict, not {type(value).__name__}")
-    plain = _plain(value)
-    try:
-        unchanged = json.loads(json.dumps(plain, allow_nan=False)) == plain
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"cutflow.json cannot store this cutflow: {exc}") from exc
-    if not unchanged:
-        raise ValueError(
-            "cutflow.json cannot store this cutflow unchanged as JSON (tuples and "
-            "non-string keys are refused)"
-        )
-    root.mkdir(parents=True, exist_ok=True)
-    (root / CUTFLOW_PAYLOAD).write_text(
-        json.dumps(
-            {"format_version": CUTFLOW_FORMAT_VERSION, "cutflow": plain},
-            allow_nan=False,
-        ),
-        encoding="utf-8",
+    return save_json_payload(
+        _plain(value), root=root, identity=identity, name=CUTFLOW_PAYLOAD
     )
-    return SaveOutcome(payloads=(SavedPayload(CUTFLOW_PAYLOAD, role="data"),))
 
 
 def load_cutflow(
@@ -276,13 +242,7 @@ def load_cutflow(
 ) -> dict[str, Any]:
     """Read a cutflow dict back from ``cutflow.json``."""
     del root, params, variant, locator
-    document = json.loads(Path(payloads[0]).read_text(encoding="utf-8"))
-    if document.get("format_version") != CUTFLOW_FORMAT_VERSION:
-        raise ValueError(
-            f"cutflow.json format_version {document.get('format_version')!r} is not "
-            f"{CUTFLOW_FORMAT_VERSION!r}"
-        )
-    cutflow = document["cutflow"]
+    cutflow = load_json_payload(payloads)
     if not isinstance(cutflow, dict):
         raise ValueError("cutflow.json does not hold a dict")
     return cutflow

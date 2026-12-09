@@ -2,26 +2,46 @@ from __future__ import annotations
 
 import json
 import math
+import tempfile
 from pathlib import Path
 from typing import Any
 
 import hist
 import numpy as np
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from fasthep_carpenter.products.persistence import (
-    HISTOGRAM_FORMAT_VERSION,
+    load_cutflow,
     load_histogram,
+    save_cutflow,
     save_histogram,
 )
 
-IDENTITY: dict[str, Any] = {"producer_node": "stage.H", "output_name": "hist"}
+HIST_IDENTITY: dict[str, Any] = {
+    "producer_node": "stage.H",
+    "output_name": "hist",
+    "product_kind": "histogram",
+    "dataset_name": "Zmumu",
+}
+CUTFLOW_IDENTITY: dict[str, Any] = {
+    "producer_node": "stage.C",
+    "output_name": "cuts",
+    "product_kind": "cutflow",
+    "dataset_name": "Zmumu",
+}
+_CODECS: dict[str, tuple[Any, Any, dict[str, Any]]] = {
+    "histogram": (save_histogram, load_histogram, HIST_IDENTITY),
+    "cutflow": (save_cutflow, load_cutflow, CUTFLOW_IDENTITY),
+}
 
 
-def _round_trip(h: hist.Hist, tmp_path: Path) -> hist.Hist:
-    outcome = save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+def _round_trip(value: Any, tmp_path: Path, *, kind: str = "histogram") -> Any:
+    save, load, identity = _CODECS[kind]
+    outcome = save(value, root=tmp_path, params={}, identity=identity)
     paths = [tmp_path / payload.path for payload in outcome.payloads]
-    return load_histogram(tmp_path, paths, params={}, variant=None, locator=None)
+    return load(tmp_path, paths, params={}, variant=None, locator=None)
 
 
 def _same(a: hist.Hist, b: hist.Hist) -> None:
@@ -103,7 +123,7 @@ def test_variable_axis_is_refused(tmp_path: Path) -> None:
     h: hist.Hist = hist.Hist(hist.axis.Variable([0, 1, 5], name="x"))
 
     with pytest.raises(ValueError, match="Variable"):
-        save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+        save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
 
 def test_unsupported_storage_is_refused(tmp_path: Path) -> None:
@@ -112,7 +132,7 @@ def test_unsupported_storage_is_refused(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="storage"):
-        save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+        save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
 
 def test_non_finite_values_round_trip(tmp_path: Path) -> None:
@@ -126,35 +146,25 @@ def test_non_finite_values_round_trip(tmp_path: Path) -> None:
 
 def test_payload_is_plain_json_no_pickle(tmp_path: Path) -> None:
     h: hist.Hist = hist.Hist(hist.axis.Regular(2, 0, 2, name="x"))
-    save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+    save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
     data = json.loads((tmp_path / "hist.json").read_text(encoding="utf-8"))
 
-    assert data["format_version"] == HISTOGRAM_FORMAT_VERSION == "1"
-    assert data["storage"] == "double"
-    assert data["axes"][0]["type"] == "regular"
+    assert data["format_version"] == "2"
+    assert data["identity"] == {**HIST_IDENTITY}
+    assert data["value"]["storage"] == "double"
+    assert data["value"]["axes"][0]["type"] == "regular"
 
 
 def test_outcome_names_the_payload(tmp_path: Path) -> None:
     h: hist.Hist = hist.Hist(hist.axis.Regular(2, 0, 2, name="x"))
 
-    outcome = save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+    outcome = save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
     assert [(p.path, p.role) for p in outcome.payloads] == [("hist.json", "data")]
 
 
 # -- cutflow -----------------------------------------------------------------
-
-
-def _cutflow_round_trip(value: dict[str, Any], tmp_path: Path) -> dict[str, Any]:
-    from fasthep_carpenter.products.persistence import (  # noqa: PLC0415
-        load_cutflow,
-        save_cutflow,
-    )
-
-    outcome = save_cutflow(value, root=tmp_path, params={}, identity=IDENTITY)
-    paths = [tmp_path / payload.path for payload in outcome.payloads]
-    return load_cutflow(tmp_path, paths, params={}, variant=None, locator=None)
 
 
 def test_cutflow_round_trip_keeps_order_and_number_kinds(tmp_path: Path) -> None:
@@ -166,7 +176,7 @@ def test_cutflow_round_trip_keeps_order_and_number_kinds(tmp_path: Path) -> None
         ],
     }
 
-    back = _cutflow_round_trip(value, tmp_path)
+    back = _round_trip(value, tmp_path, kind="cutflow")
 
     assert back == value
     assert [row["name"] for row in back["cuts"]] == ["b", "a"]
@@ -178,25 +188,25 @@ def test_cutflow_non_finite_floats_are_refused(tmp_path: Path) -> None:
     value = {"cuts": [{"name": "x", "sumw": math.nan}]}
 
     with pytest.raises(ValueError, match="cutflow"):
-        _cutflow_round_trip(value, tmp_path)
+        _round_trip(value, tmp_path, kind="cutflow")
 
 
 def test_cutflow_numpy_scalars_are_stored_as_numbers(tmp_path: Path) -> None:
     value = {"cuts": [{"name": "x", "n": np.int64(3), "sumw": np.float64(1.5)}]}
 
-    back = _cutflow_round_trip(value, tmp_path)
+    back = _round_trip(value, tmp_path, kind="cutflow")
 
     assert back == {"cuts": [{"name": "x", "n": 3, "sumw": 1.5}]}
 
 
 def test_cutflow_rejects_values_that_are_not_data(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="cutflow"):
-        _cutflow_round_trip({"cuts": [object()]}, tmp_path)
+        _round_trip({"cuts": [object()]}, tmp_path, kind="cutflow")
 
 
 def test_cutflow_must_be_a_dict(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="dict"):
-        _cutflow_round_trip([1, 2], tmp_path)  # type: ignore[arg-type]
+        _round_trip([1, 2], tmp_path, kind="cutflow")  # type: ignore[arg-type]
 
 
 # -- registry and Flow ---------------------------------------------------------
@@ -221,8 +231,8 @@ def test_registry_declares_both_capabilities() -> None:
 
     histogram = handlers["histogram"].persistence["histogram.data"]
     cutflow = handlers["cutflow"].persistence["cutflow.json"]
-    assert (histogram.version, histogram.container) == ("1", "json")
-    assert (cutflow.version, cutflow.container) == ("1", "json")
+    assert (histogram.version, histogram.container) == ("2", "json")
+    assert (cutflow.version, cutflow.container) == ("2", "json")
     assert histogram.kind == "histogram"
     assert cutflow.kind == "cutflow"
     for capability in (histogram, cutflow):
@@ -318,14 +328,14 @@ def test_regular_axis_with_a_transform_is_refused(tmp_path: Path) -> None:
     )
 
     with pytest.raises(ValueError, match="transform"):
-        save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+        save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
 
 def test_circular_axis_is_refused(tmp_path: Path) -> None:
     h: hist.Hist = hist.Hist(hist.axis.Regular(4, 0, 1, name="x", circular=True))
 
     with pytest.raises(ValueError, match="circular"):
-        save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+        save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
 
 
 def test_histogram_name_label_and_axis_attributes_survive(tmp_path: Path) -> None:
@@ -350,7 +360,7 @@ def test_histogram_name_label_and_axis_attributes_survive(tmp_path: Path) -> Non
 )
 def test_cutflow_refuses_what_json_would_change(tmp_path: Path, value: Any) -> None:
     with pytest.raises(ValueError, match="cutflow"):
-        _cutflow_round_trip(value, tmp_path)
+        _round_trip(value, tmp_path, kind="cutflow")
 
 
 @pytest.mark.parametrize("metadata", [{"a": (1, 2)}, {1: "x"}, {"a": math.nan}])
@@ -358,5 +368,66 @@ def test_metadata_json_would_change_is_refused(tmp_path: Path, metadata: Any) ->
     h: hist.Hist = hist.Hist(hist.axis.Regular(2, 0, 2, name="x"))
     h.metadata = metadata
 
-    with pytest.raises(ValueError, match="metadata"):
-        save_histogram(h, root=tmp_path, params={}, identity=IDENTITY)
+    with pytest.raises(ValueError, match=r"histogram \(producer 'stage\.H'"):
+        save_histogram(h, root=tmp_path, params={}, identity=HIST_IDENTITY)
+
+
+PLAIN = st.recursive(
+    st.none()
+    | st.booleans()
+    | st.integers()
+    | st.floats(allow_nan=False, allow_infinity=False)
+    | st.text(),
+    lambda inner: (
+        st.lists(inner, max_size=3) | st.dictionaries(st.text(), inner, max_size=3)
+    ),
+    max_leaves=10,
+)
+CUTFLOWS = st.dictionaries(st.text(), PLAIN, max_size=4)
+NOT_PLAIN = st.one_of(
+    st.tuples(st.integers()),
+    st.dictionaries(st.integers(), st.integers(), min_size=1, max_size=2),
+    st.sampled_from([math.nan, math.inf, -math.inf]),
+)
+
+
+@given(CUTFLOWS)
+def test_any_plain_cutflow_round_trips_keeping_key_order(value: dict[str, Any]) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        back = _round_trip(value, Path(folder), kind="cutflow")
+
+    assert back == value
+    assert list(back) == list(value)
+
+
+@given(CUTFLOWS, NOT_PLAIN)
+def test_what_json_would_change_is_refused_naming_the_product(
+    value: dict[str, Any], bad: Any
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        with pytest.raises(ValueError, match=r"cutflow \(producer 'stage\.C'"):
+            _round_trip({**value, "bad": [bad]}, Path(folder), kind="cutflow")
+        assert list(Path(folder).iterdir()) == []
+
+
+def test_the_cutflow_payload_is_a_flow_payload(tmp_path: Path) -> None:
+    outcome = save_cutflow(
+        {"cuts": []}, root=tmp_path, params={}, identity=CUTFLOW_IDENTITY
+    )
+
+    assert [(p.path, p.role) for p in outcome.payloads] == [("cutflow.json", "data")]
+    assert json.loads((tmp_path / "cutflow.json").read_text(encoding="utf-8")) == {
+        "format_version": "2",
+        "identity": CUTFLOW_IDENTITY,
+        "value": {"cuts": []},
+    }
+
+
+@pytest.mark.parametrize("kind", ["histogram", "cutflow"])
+def test_a_payload_of_the_earlier_format_is_refused(tmp_path: Path, kind: str) -> None:
+    _, load, _ = _CODECS[kind]
+    payload = tmp_path / "old.json"
+    payload.write_text('{"format_version": "1", "value": {}}', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="format_version '1' is not '2'"):
+        load(tmp_path, [payload], params={}, variant=None, locator=None)

@@ -52,9 +52,12 @@ It does not own the backend-neutral workflow engine:
 `products/persistence.py` holds the save and load callables that
 `profiles/registry.yaml` registers under `product_handlers.histogram.persistence` and
 `product_handlers.cutflow.persistence` (fasthep-flow `docs/execution/persistence.md`).
-`histogram.data` and `cutflow.json` are version "1": data-only JSON, no pickle, lossless
+`histogram.data` and `cutflow.json` are version "2": data-only JSON, no pickle, lossless
 for the axis and storage types carpenter creates, and an unsupported axis or storage type
-raises. A change of a stored layout bumps the capability version; there is no migration.
+raises. Both go through Flow's `save_json_payload` and `load_json_payload` (payload `format_version`
+"2", an `identity` block, the value; atomic, and JSON must store the value unchanged, so carpenter has
+no strict-JSON code of its own). A change of a stored layout bumps the capability version; there is
+no migration.
 Tests are in `tests/test_persistence_capabilities.py`.
 
 ## Important Locations
