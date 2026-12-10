@@ -105,7 +105,7 @@ registry:
       persistence:
         formats:
           histogram.data:
-            version: "1"
+            version: "2"
             container: json
             # Round trip: Regular, StrCategory and IntCategory axes with their names, labels and
             # flow and growth flags, plus histogram name, label, metadata and plain attributes;
@@ -126,7 +126,7 @@ registry:
       persistence:
         formats:
           cutflow.json:
-            version: "1"
+            version: "2"
             container: json
             # Round trip: The cutflow dict exactly: key and row order, integer versus float. NumPy
             # scalars are stored as plain numbers. Tuples, non-string keys and non-finite floats
