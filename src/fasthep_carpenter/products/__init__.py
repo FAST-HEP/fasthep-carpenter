@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
 
 import awkward as ak
 from hepflow.build_layout import BuildPaths
-from hepflow.runtime.materialize import product_id
+from hepflow.runtime.materialize import materialize_product
 from hepflow.utils import write_json, write_pickle
 
 
@@ -65,19 +64,14 @@ def materialize_histogram_product(
     build_paths: BuildPaths | None = None,
 ) -> dict[str, Any]:
     del output_name
-    paths = build_paths or BuildPaths(root=Path(outdir))
-    histograms_dir = paths.artifact_dir("histograms")
-    histograms_dir.mkdir(parents=True, exist_ok=True)
-    histogram_id = product_id(node)
-    product_path = paths.artifact("histograms", f"{histogram_id}.pkl")
-    relative_path = paths.relative_to_root(product_path)
-    write_pickle(value, product_path)
-    item = {
-        "id": histogram_id,
-        "path": relative_path.as_posix(),
-        "producer": node.id,
-    }
-    _update_manifest(histograms_dir, "histograms", item)
+    item = materialize_product(
+        node,
+        outdir=outdir,
+        build_paths=build_paths,
+        family="histograms",
+        suffix="pkl",
+        write=lambda path: write_pickle(value, path),
+    )
     return {"value": value, "items": [item]}
 
 
@@ -260,24 +254,19 @@ def materialize_cutflow_product(
     build_paths: BuildPaths | None = None,
 ) -> dict[str, Any]:
     del output_name
-    paths = build_paths or BuildPaths(root=Path(outdir))
-    cutflows_dir = paths.artifact_dir("cutflows")
-    cutflows_dir.mkdir(parents=True, exist_ok=True)
-    cutflow_id = product_id(node)
-    product_path = paths.artifact("cutflows", f"{cutflow_id}.json")
-    relative_path = paths.relative_to_root(product_path)
     graph = canonical_cutflow_graph(
         producer_id=node.id,
         params=dict(node.params or {}),
         product=value,
     )
-    write_json(graph, product_path)
-    item = {
-        "id": cutflow_id,
-        "path": relative_path.as_posix(),
-        "producer": node.id,
-    }
-    _update_manifest(cutflows_dir, "cutflows", item)
+    item = materialize_product(
+        node,
+        outdir=outdir,
+        build_paths=build_paths,
+        family="cutflows",
+        suffix="json",
+        write=lambda path: write_json(graph, path),
+    )
     return {"value": graph, "items": [item]}
 
 
@@ -357,26 +346,6 @@ def _empty_cutflow_row(row: dict[str, Any]) -> dict[str, Any]:
         if field in row:
             merged[field] = row[field]
     return merged
-
-
-def _update_manifest(output_dir: Path, key: str, item: dict[str, str]) -> None:
-    manifest_path = output_dir / "manifest.json"
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    else:
-        manifest = {key: []}
-
-    items = [
-        existing
-        for existing in manifest.get(key, [])
-        if isinstance(existing, dict) and existing.get("id") != item["id"]
-    ]
-    items.append(item)
-    manifest[key] = sorted(items, key=lambda existing: existing["id"])
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
 
 
 def _selection_groups(selection: Any) -> list[tuple[str, list[Any], list[str]]]:
