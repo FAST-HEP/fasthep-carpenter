@@ -12,6 +12,39 @@ stays empty.
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-11
+
+### Added
+
+- **products**: Save and load histograms as data-only JSON (2026-11-26)
+- **products**: Register histogram and cutflow persistence capabilities (2026-11-26)
+- **sinks**: Root_tree writes ZSTD level 5 by default and accepts lzma (2026-11-18)
+- **Breaking**: **specs**: Declare the execution scope of transforms without an event stream (2026-11-24)
+
+### Changed
+
+- **Breaking**: **imports**: Follow flow's moves of the dependency rules and the expression evaluator (2026-12-04)
+- **Breaking**: **operations**: Return a plain event stream from di_object_mass and match_l1t_jets (2026-11-05)
+- **Breaking**: **persistence**: Store histograms and cutflows through flow's payload helper (2026-12-09)
+- **products**: Materialize histograms and cutflows through the flow recipe (2026-12-10)
+- **Breaking**: **profiles**: Drop payload_roles and fidelity from the persistence capabilities (2026-12-09)
+- **records**: Take branch_to_segments and get_field_by_branch from flow (2026-12-04)
+- **Breaking**: **sinks**: Stop setting the artifact format on results (2026-11-26)
+- **Breaking**: **weights**: Return a plain event stream from lookup_csv and pdf_envelope (2026-11-05)
+
+### Removed
+
+- **Breaking**: **operations**: Drop the unused legacy param from five operation specs (2026-11-05)
+- **Breaking**: **runtime**: Remove the legacy data envelope helpers (2026-11-05)
+
+### Fixed
+
+- **cutflow**: Keep merged datasets when a cutflow without a dataset key follows (2026-12-10)
+- **hist**: Leave the plan's axis params unchanged (2026-11-27)
+- **products**: Keep histogram labels and refuse what JSON would change (2026-11-26)
+- **recoil**: Use the MET itself as the recoil without visible objects (2026-11-11)
+- **Breaking**: **sinks**: Leave the location, size and checksum of a written ROOT file to Flow (2026-11-25)
+
 ## [2026.11.1] - 2026-11-02
 
 ### Added
