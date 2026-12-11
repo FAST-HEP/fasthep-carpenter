@@ -86,9 +86,13 @@ def merge_cutflow_products(
     if _all_canonical_cutflows(values):
         return _merge_canonical_cutflows(values, producer_id=node.id)
 
-    if dataset_name is None and any("dataset" in value for value in values):
+    if dataset_name is None and any(
+        "dataset" in value or _all_canonical_cutflows([value]) for value in values
+    ):
         # `values` can mix raw single-dataset dicts (one per dataset's own partition
-        # merge) with an already-canonical multi-dataset graph (an earlier fold of
+        # merge, with or without a "dataset" key: a dataset that ran one partition is
+        # never combined, so it carries none and counts as "default") with an
+        # already-canonical multi-dataset graph (an earlier fold of
         # this same reduction, as hepflow's ProductAccumulator does when it combines
         # per-dataset results into the global one pairwise). canonical_cutflow_graph
         # only knows how to read a raw dict's "dataset"/"cuts" shape, so folding a

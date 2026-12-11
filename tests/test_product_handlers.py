@@ -465,3 +465,43 @@ def _canonical_cutflow(
         ],
         "edges": [{"source": "All[0]", "target": "All[1]", "kind": "sequence"}],
     }
+
+
+def _raw_cutflow(n: float, dataset: str | None = None) -> dict[str, Any]:
+    value: dict[str, Any] = {
+        "cuts": [
+            {
+                "name": "All[0]",
+                "n_in": n,
+                "n_out": n,
+                "n_unweighted_in": int(n),
+                "n_unweighted_out": int(n),
+            }
+        ]
+    }
+    if dataset is not None:
+        value["dataset"] = dataset
+    return value
+
+
+def test_cutflow_fold_keeps_canonical_graph_when_a_raw_value_without_dataset_follows() -> None:
+    # A dataset that ran one partition is never combined, so its result carries no
+    # "dataset" key. Folding such a value into an already-canonical graph used to drop
+    # the whole graph (only the last raw value survived).
+    node = _cutflow_node()
+    values = [
+        _raw_cutflow(1.0),
+        _raw_cutflow(10.0),
+        _raw_cutflow(100.0, "multi"),
+        _raw_cutflow(1000.0),
+        _raw_cutflow(10000.0),
+    ]
+
+    combined = values[0]
+    for value in values[1:]:
+        combined = combine_cutflow_products(combined, value, node=node, output_name="cutflow")
+
+    stats = combined["nodes"][0]["stats"]
+    assert set(combined["datasets"]) == {"default", "multi"}
+    assert stats["multi"]["n_in"] == 100.0
+    assert stats["default"]["n_in"] == 11011.0
