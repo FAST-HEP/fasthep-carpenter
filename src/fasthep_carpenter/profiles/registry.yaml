@@ -1,4 +1,8 @@
 registry:
+  hooks:
+    hep.hist_canonical:
+      impl: fasthep_carpenter.hooks.hist_canonical:HistCanonical
+
   sources:
     root_tree:
       spec: fasthep_carpenter.sources.root_tree:ROOT_TREE_SOURCE_SPEC

@@ -505,7 +505,7 @@ def test_align_schema_drop_wildcard_compiles_to_explicit_fields(
     )
 
     assert params["drop"] == ["Electron_pt", "Electron_eta", "Muon_pt"]
-    assert meta["compile_hooks"]["drop"][0]["output"] == [
+    assert meta["param_hooks"]["drop"][0]["output"] == [
         "Electron_pt",
         "Electron_eta",
         "Muon_pt",
@@ -527,7 +527,7 @@ def test_align_schema_keep_wildcard_compiles_to_explicit_fields(
     )
 
     assert params["keep"] == ["Muon_pt", "Muon_eta"]
-    assert meta["compile_hooks"]["keep"][0]["input"] == ["Muon_*"]
+    assert meta["param_hooks"]["keep"][0]["input"] == ["Muon_*"]
 
 
 def test_align_schema_records_runtime_provenance() -> None:
@@ -548,7 +548,7 @@ def test_align_schema_records_runtime_provenance() -> None:
             ctx=ctx,
         )
 
-    executions = ctx.provenance.serialise_executions()
+    executions = ctx.provenance.store.serialise_executions()
     assert executions["stage.Align::events__dy__0"]["operations"] == [
         {
             "inputs": {"symbols": ["fasthep"]},
