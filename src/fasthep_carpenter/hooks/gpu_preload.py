@@ -4,33 +4,42 @@ import importlib
 from collections.abc import MutableMapping
 from typing import Any
 
+from hepflow.model.hooks import Hook, HookParams, on
+
 MISSING_CUPY_MESSAGE = (
     "gpu.preload requires CuPy. Install fasthep-carpenter[gpu] or ensure CuPy "
     "is available."
 )
 
 
-class GPUPreloadModifier:
+class GPUPreloadParams(HookParams):
+    fields: tuple[str, ...] = ()
+    backend: str = "cupy"
+    on_missing: str = "error"
+
+
+class GPUPreload(Hook):
     """
     Move selected top-level event-stream fields to a GPU backend before a node runs.
 
-    This is an execution modifier and intentionally mutates selected input fields
+    This is a ``modify`` hook bound to a node with ``at:``; it intentionally mutates selected input fields
     in place where the stream container supports mutation. For immutable stream
     containers such as Awkward arrays, it replaces ``inputs["stream"]`` with an
     equivalent stream carrying converted fields.
     """
 
-    def __init__(
-        self,
-        *,
-        fields: list[str] | None = None,
-        backend: str = "cupy",
-        on_missing: str = "error",
-    ) -> None:
-        self.fields = _normalise_fields(fields)
-        self.backend = _normalise_backend(backend)
-        self.on_missing = _normalise_on_missing(on_missing)
+    name = "gpu.preload"
+    mode = "modify"
+    scopes = ("node",)
+    Params = GPUPreloadParams
 
+    def __init__(self, params: GPUPreloadParams | None = None) -> None:
+        super().__init__(params)
+        self.fields = _normalise_fields(list(self.params.fields))
+        self.backend = _normalise_backend(self.params.backend)
+        self.on_missing = _normalise_on_missing(self.params.on_missing)
+
+    @on("run.before_node")
     def before_node(
         self,
         *,
@@ -42,10 +51,12 @@ class GPUPreloadModifier:
         if not self.fields:
             raise ValueError(
                 "gpu.preload requires explicit fields for this prototype. "
-                "Set execution.modifiers[].params.fields."
+                "Set params.fields on the hook binding."
             )
         if "stream" not in inputs:
-            raise ValueError(f"gpu.preload expected inputs['stream'] for node {node.id}")
+            raise ValueError(
+                f"gpu.preload expected inputs['stream'] for node {node.id}"
+            )
 
         cupy = _load_cupy()
         stream = inputs["stream"]
@@ -54,7 +65,9 @@ class GPUPreloadModifier:
             if not _has_field(stream, field):
                 if self.on_missing == "ignore":
                     continue
-                raise KeyError(f"gpu.preload missing field {field!r} for node {node.id}")
+                raise KeyError(
+                    f"gpu.preload missing field {field!r} for node {node.id}"
+                )
             converted = _to_gpu_array(_get_field(stream, field), field=field, cupy=cupy)
             stream = _set_field(stream, field, converted)
             moved.append(field)
@@ -80,7 +93,9 @@ def _normalise_fields(fields: list[str] | None) -> list[str]:
 
 def _normalise_backend(backend: str) -> str:
     if backend != "cupy":
-        raise ValueError(f"gpu.preload unsupported backend {backend!r}; expected 'cupy'")
+        raise ValueError(
+            f"gpu.preload unsupported backend {backend!r}; expected 'cupy'"
+        )
     return backend
 
 
@@ -158,7 +173,10 @@ def _awkward_to_gpu(value: Any, *, field: str) -> Any:
 
 
 def _is_awkward_array(value: Any) -> bool:
-    return type(value).__module__.startswith("awkward.") and type(value).__name__ == "Array"
+    return (
+        type(value).__module__.startswith("awkward.")
+        and type(value).__name__ == "Array"
+    )
 
 
 def _is_cupy_array(value: Any, cupy: Any) -> bool:

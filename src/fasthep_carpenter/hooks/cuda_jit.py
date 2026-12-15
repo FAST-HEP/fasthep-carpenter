@@ -4,12 +4,19 @@ import importlib
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from hepflow.model.hooks import Hook, HookParams, on
+
 MISSING_NUMBA_CUDA_MESSAGE = "cuda.jit requires numba with CUDA support."
 
 
-class CUDAJitModifier:
+class CUDAJitParams(HookParams):
+    functions: tuple[str, ...] = ()
+    mode: str = "explicit"
+
+
+class CUDAJit(Hook):
     """
-    Experimental execution modifier that JIT-compiles explicit CUDA callables.
+    Experimental ``modify`` hook, bound to a node with ``at:``, that JIT-compiles explicit CUDA callables.
 
     This is intentionally narrow: it only looks up named callables from
     ``ctx["cuda_jit_functions"]`` and stores compiled versions in
@@ -19,15 +26,17 @@ class CUDAJitModifier:
     naturally to one worker process in distributed execution.
     """
 
-    def __init__(
-        self,
-        *,
-        functions: list[str] | None = None,
-        mode: str = "explicit",
-    ) -> None:
-        self.functions = _normalise_functions(functions)
-        self.mode = _normalise_mode(mode)
+    name = "cuda.jit"
+    mode = "modify"
+    scopes = ("node",)
+    Params = CUDAJitParams
 
+    def __init__(self, params: CUDAJitParams | None = None) -> None:
+        super().__init__(params)
+        self.functions = _normalise_functions(list(self.params.functions))
+        self.jit_mode = _normalise_mode(self.params.mode)
+
+    @on("run.before_node")
     def before_node(
         self,
         *,
@@ -102,7 +111,9 @@ class CUDAJitModifier:
 
 def _normalise_functions(functions: list[str] | None) -> list[str]:
     if functions is None or not functions:
-        raise ValueError("cuda.jit requires explicit functions in params.functions for now.")
+        raise ValueError(
+            "cuda.jit requires explicit functions in params.functions for now."
+        )
     if not isinstance(functions, list) or not all(
         isinstance(name, str) and name.strip() for name in functions
     ):
