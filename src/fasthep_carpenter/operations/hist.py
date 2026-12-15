@@ -24,6 +24,7 @@ HIST_SPEC = {
         "hist": {"kind": "histogram", "description": "Filled histogram object."}
     },
     "execution": {"scope": "partition"},
+    "hooks": [{"name": "hep.hist_canonical"}],
     "requires": {
         "symbols": [
             {

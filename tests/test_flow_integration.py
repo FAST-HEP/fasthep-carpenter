@@ -146,7 +146,7 @@ def test_define_variables_expand_mapping_matrix_before_plan(tmp_path: Path) -> N
         {"name": "weight_pdf_2", "expr": "1.0", "dtype": "float32"},
     ]
     assert "matrix" not in node.params["variables"][1]
-    assert node.meta["compile_hooks"]["variables"][0]["generated"] == 3
+    assert node.meta["param_hooks"]["variables"][0]["generated"] == 3
     assert set(plan.data_flow["origins"]) >= {
         "weight_nominal",
         "weight_pdf_0",

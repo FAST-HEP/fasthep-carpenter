@@ -268,7 +268,7 @@ def test_records_operation_provenance() -> None:
             ctx=ctx,
         )
 
-    assert ctx.provenance.serialise_executions()["stage.SelectMuons::events__dy__0"][
+    assert ctx.provenance.store.serialise_executions()["stage.SelectMuons::events__dy__0"][
         "operations"
     ] == [
         {

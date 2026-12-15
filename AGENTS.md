@@ -31,6 +31,8 @@ It does not own the backend-neutral workflow engine:
 
 ## Registry Contracts
 
+- `src/fasthep_carpenter/hooks/` holds `compile.node` hooks that a spec lists under `hooks:` (`hep.hist_canonical`
+  completes `hep.hist` params); they are registered under `hooks:` with `impl` only.
 - `src/fasthep_carpenter/profiles/registry.yaml` registers sources,
   transforms, sinks, execution modifiers, product handlers, functions and
   constants.
