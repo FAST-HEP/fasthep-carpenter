@@ -30,7 +30,7 @@ def main() -> None:
     node = type("Node", (), {"id": "stage.ManualCUDAJit"})()
     ctx: dict[str, Any] = {"cuda_jit_functions": {"add_one": add_one}}
 
-    CUDAJit(CUDAJitParams(functions=["add_one"])).before_node(
+    CUDAJit(CUDAJitParams(functions=("add_one",))).before_node(
         node=node,
         inputs={},
         ctx=ctx,

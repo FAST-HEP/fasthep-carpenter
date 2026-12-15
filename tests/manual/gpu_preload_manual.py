@@ -28,7 +28,7 @@ def main() -> None:
     inputs: dict[str, Any] = {"stream": {"Muon_Pt": np.asarray([1.0, 2.0, 3.0])}}
     ctx: dict[str, Any] = {}
 
-    GPUPreload(GPUPreloadParams(fields=["Muon_Pt"])).before_node(
+    GPUPreload(GPUPreloadParams(fields=("Muon_Pt",))).before_node(
         node=node,
         inputs=inputs,
         ctx=ctx,
