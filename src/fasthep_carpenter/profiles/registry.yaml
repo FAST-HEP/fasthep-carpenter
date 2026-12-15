@@ -3,6 +3,12 @@ registry:
     hep.hist_canonical:
       impl: fasthep_carpenter.hooks.hist_canonical:HistCanonical
 
+    gpu.preload:
+      impl: fasthep_carpenter.hooks.gpu_preload:GPUPreload
+
+    cuda.jit:
+      impl: fasthep_carpenter.hooks.cuda_jit:CUDAJit
+
   sources:
     root_tree:
       spec: fasthep_carpenter.sources.root_tree:ROOT_TREE_SOURCE_SPEC
@@ -85,12 +91,6 @@ registry:
     root_tree:
       spec: fasthep_carpenter.sinks.root_tree:ROOT_TREE_WRITE_SPEC
       impl: fasthep_carpenter.sinks.root_tree:run_root_tree_write
-
-  execution_modifiers:
-    gpu.preload:
-      impl: fasthep_carpenter.runtime.modifiers.gpu_preload:GPUPreloadModifier
-    cuda.jit:
-      impl: fasthep_carpenter.runtime.modifiers.cuda_jit:CUDAJitModifier
 
   product_handlers:
     event_stream:

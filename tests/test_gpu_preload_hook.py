@@ -10,11 +10,13 @@ from typing import Any
 import numpy as np
 import pytest
 import yaml
+from hepflow.compiler.hook_bindings import hook_registry, resolve_hook_bindings
 from hepflow.registry.loaders import load_object, load_runtime_entry
 
-from fasthep_carpenter.runtime.modifiers.gpu_preload import (
+from fasthep_carpenter.hooks.gpu_preload import (
     MISSING_CUPY_MESSAGE,
-    GPUPreloadModifier,
+    GPUPreload,
+    GPUPreloadParams,
 )
 
 
@@ -38,11 +40,9 @@ class FakeCupy(types.ModuleType):
 def test_gpu_preload_imports_cupy_lazily(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "cupy", raising=False)
 
-    module = importlib.import_module(
-        "fasthep_carpenter.runtime.modifiers.gpu_preload"
-    )
+    module = importlib.import_module("fasthep_carpenter.hooks.gpu_preload")
 
-    assert module.GPUPreloadModifier is GPUPreloadModifier
+    assert module.GPUPreload is GPUPreload
     assert "cupy" not in sys.modules
 
 
@@ -58,7 +58,7 @@ def test_gpu_preload_converts_selected_numpy_field(
     inputs = {"stream": stream}
     ctx: dict[str, Any] = {}
 
-    GPUPreloadModifier(fields=["Muon_Pt"]).before_node(
+    _make_gpu_preload(fields=["Muon_Pt"]).before_node(
         node=_node(),
         inputs=inputs,
         ctx=ctx,
@@ -80,7 +80,7 @@ def test_gpu_preload_missing_field_errors_by_default(
     monkeypatch.setitem(sys.modules, "cupy", FakeCupy())
 
     with pytest.raises(KeyError, match="missing field 'Missing'"):
-        GPUPreloadModifier(fields=["Missing"]).before_node(
+        _make_gpu_preload(fields=["Missing"]).before_node(
             node=_node(),
             inputs={"stream": {"Muon_Pt": np.asarray([1.0])}},
             ctx={},
@@ -94,7 +94,7 @@ def test_gpu_preload_missing_field_can_be_ignored(
     monkeypatch.setitem(sys.modules, "cupy", cupy)
     ctx: dict[str, Any] = {}
 
-    GPUPreloadModifier(fields=["Missing"], on_missing="ignore").before_node(
+    _make_gpu_preload(fields=["Missing"], on_missing="ignore").before_node(
         node=_node(),
         inputs={"stream": {"Muon_Pt": np.asarray([1.0])}},
         ctx=ctx,
@@ -110,7 +110,7 @@ def test_gpu_preload_requires_explicit_fields(
     monkeypatch.setitem(sys.modules, "cupy", FakeCupy())
 
     with pytest.raises(ValueError, match="requires explicit fields"):
-        GPUPreloadModifier().before_node(
+        _make_gpu_preload().before_node(
             node=_node(),
             inputs={"stream": {"Muon_Pt": np.asarray([1.0])}},
             ctx={},
@@ -119,7 +119,7 @@ def test_gpu_preload_requires_explicit_fields(
 
 def test_gpu_preload_unsupported_backend_errors() -> None:
     with pytest.raises(ValueError, match="unsupported backend 'numba'"):
-        GPUPreloadModifier(fields=["Muon_Pt"], backend="numba")
+        _make_gpu_preload(fields=["Muon_Pt"], backend="numba")
 
 
 def test_gpu_preload_missing_cupy_errors_clearly(
@@ -133,12 +133,12 @@ def test_gpu_preload_missing_cupy_errors_clearly(
         return real_import_module(name, package)
 
     monkeypatch.setattr(
-        "fasthep_carpenter.runtime.modifiers.gpu_preload.importlib.import_module",
+        "fasthep_carpenter.hooks.gpu_preload.importlib.import_module",
         fake_import_module,
     )
 
     with pytest.raises(RuntimeError, match=escape(MISSING_CUPY_MESSAGE)):
-        GPUPreloadModifier(fields=["Muon_Pt"]).before_node(
+        _make_gpu_preload(fields=["Muon_Pt"]).before_node(
             node=_node(),
             inputs={"stream": {"Muon_Pt": np.asarray([1.0])}},
             ctx={},
@@ -153,7 +153,7 @@ def test_gpu_preload_leaves_existing_cupy_array_unchanged(
     gpu_array = FakeCupyArray([1.0])
     stream = {"Muon_Pt": gpu_array}
 
-    GPUPreloadModifier(fields=["Muon_Pt"]).before_node(
+    _make_gpu_preload(fields=["Muon_Pt"]).before_node(
         node=_node(),
         inputs={"stream": stream},
         ctx={},
@@ -173,10 +173,64 @@ def test_gpu_preload_registry_entry_resolves() -> None:
     )
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))["registry"]
 
-    entry = load_runtime_entry(registry, "execution_modifiers", "gpu.preload")
+    entry = load_runtime_entry(registry, "hooks", "gpu.preload")
 
-    assert load_object(entry["impl"]) is GPUPreloadModifier
+    assert load_object(entry["impl"]) is GPUPreload
+
+
+def test_gpu_preload_binds_to_a_node_and_validates_its_params() -> None:
+    registry = hook_registry(_profile_registry())
+    node_ids = ["stage.HeavyInference"]
+
+    [binding] = resolve_hook_bindings(
+        [
+            {
+                "kind": "gpu.preload",
+                "scope": "node",
+                "at": ["stage.HeavyInference"],
+                "params": {"fields": ["Muon_Pt"]},
+            }
+        ],
+        registry_cfg=registry,
+        node_ids=node_ids,
+    )
+
+    assert binding["mode"] == "modify"
+    assert binding["events"] == ["run.before_node"]
+    assert binding["params"] == {
+        "fields": ["Muon_Pt"],
+        "backend": "cupy",
+        "on_missing": "error",
+    }
+    with pytest.raises(ValueError, match=r"gpu\.preload"):
+        resolve_hook_bindings(
+            [
+                {
+                    "kind": "gpu.preload",
+                    "scope": "node",
+                    "at": ["stage.HeavyInference"],
+                    "params": {"flieds": ["x"]},
+                }
+            ],
+            registry_cfg=registry,
+            node_ids=node_ids,
+        )
+
+
+def _profile_registry() -> dict[str, Any]:
+    path = (
+        Path(__file__).parents[1]
+        / "src"
+        / "fasthep_carpenter"
+        / "profiles"
+        / "registry.yaml"
+    )
+    return yaml.safe_load(path.read_text(encoding="utf-8"))["registry"]
 
 
 def _node() -> Any:
     return type("Node", (), {"id": "stage.HeavyInference"})()
+
+
+def _make_gpu_preload(**params: Any) -> GPUPreload:
+    return GPUPreload(GPUPreloadParams(**params))

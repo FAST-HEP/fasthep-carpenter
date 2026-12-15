@@ -14,7 +14,7 @@ repository. The Python package is `fasthep_carpenter`.
 - histogram filling, weights, cutflows and materialized product handlers;
 - HEP/CMS-oriented reusable operations where they are still experiment-agnostic
   enough to share;
-- runtime helpers and execution modifiers for analysis operations.
+- runtime helpers and `modify` hooks for analysis operations.
 
 It does not own the backend-neutral workflow engine:
 
@@ -32,9 +32,10 @@ It does not own the backend-neutral workflow engine:
 ## Registry Contracts
 
 - `src/fasthep_carpenter/hooks/` holds `compile.node` hooks that a spec lists under `hooks:` (`hep.hist_canonical`
-  completes `hep.hist` params); they are registered under `hooks:` with `impl` only.
+  completes `hep.hist` params) and `modify` hooks that a workflow binds to a node with `scope: node` and `at:`
+  (`gpu.preload`, `cuda.jit`); they are registered under `hooks:` with `impl` only.
 - `src/fasthep_carpenter/profiles/registry.yaml` registers sources,
-  transforms, sinks, execution modifiers, product handlers, functions and
+  transforms, sinks, hooks, product handlers, functions and
   constants.
 - Registered operation modules usually contain both compile-time specs and
   runtime implementations, for example `operations/select_objects.py` exposes
@@ -47,7 +48,7 @@ It does not own the backend-neutral workflow engine:
 - Registered operation modules must not import implementation helpers from other
   registered operations. Genuinely shared logic belongs in an internal helper
   module such as `operations/_selection.py`, `operations/_validation.py`,
-  `runtime/`, or a new private module.
+  a new private module.
 
 ## Persistence Capabilities
 
@@ -71,7 +72,7 @@ Tests are in `tests/test_persistence_capabilities.py`.
 - ROOT source and sink: `src/fasthep_carpenter/sources/root_tree.py`,
   `src/fasthep_carpenter/sinks/root_tree.py`
 - Product handlers: `src/fasthep_carpenter/products/`
-- Runtime helpers and modifiers: `src/fasthep_carpenter/runtime/`
+- Hooks, including the GPU `modify` hooks `gpu.preload` and `cuda.jit`: `src/fasthep_carpenter/hooks/`
 - Registry profile: `src/fasthep_carpenter/profiles/registry.yaml`
 - Tests: `tests/`
 - Manual GPU checks: `tests/manual/`
@@ -115,7 +116,7 @@ use environment-qualified runs for Python-version, GPU or docs-specific work.
   `tests/test_product_handlers.py` as appropriate.
 - Registry/profile changes should update `tests/test_imports_and_profile.py`
   so every registered spec and implementation resolves.
-- Execution modifier or GPU work should keep ordinary unit tests mockable and
+- Hook or GPU work should keep ordinary unit tests mockable and
   put hardware-dependent checks in `tests/manual/` or the `gpu` Pixi
   environment.
 

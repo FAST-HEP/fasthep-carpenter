@@ -11,9 +11,10 @@ import pytest
 import yaml
 from hepflow.registry.loaders import load_object, load_runtime_entry
 
-from fasthep_carpenter.runtime.modifiers.cuda_jit import (
+from fasthep_carpenter.hooks.cuda_jit import (
     MISSING_NUMBA_CUDA_MESSAGE,
-    CUDAJitModifier,
+    CUDAJit,
+    CUDAJitParams,
 )
 
 
@@ -39,15 +40,15 @@ class FakeNumba(types.ModuleType):
 def test_cuda_jit_imports_numba_lazily(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delitem(sys.modules, "numba", raising=False)
 
-    module = importlib.import_module("fasthep_carpenter.runtime.modifiers.cuda_jit")
+    module = importlib.import_module("fasthep_carpenter.hooks.cuda_jit")
 
-    assert module.CUDAJitModifier is CUDAJitModifier
+    assert module.CUDAJit is CUDAJit
     assert "numba" not in sys.modules
 
 
 def test_cuda_jit_requires_explicit_functions() -> None:
     with pytest.raises(ValueError, match="requires explicit functions"):
-        CUDAJitModifier()
+        _make_cuda_jit()
 
 
 def test_cuda_jit_missing_numba_errors_clearly(
@@ -61,12 +62,12 @@ def test_cuda_jit_missing_numba_errors_clearly(
         return real_import_module(name, package)
 
     monkeypatch.setattr(
-        "fasthep_carpenter.runtime.modifiers.cuda_jit.importlib.import_module",
+        "fasthep_carpenter.hooks.cuda_jit.importlib.import_module",
         fake_import_module,
     )
 
     with pytest.raises(RuntimeError, match=escape(MISSING_NUMBA_CUDA_MESSAGE)):
-        CUDAJitModifier(functions=["my_kernel"]).before_node(
+        _make_cuda_jit(functions=["my_kernel"]).before_node(
             node=_node(),
             inputs={},
             ctx={"cuda_jit_functions": {"my_kernel": _kernel}},
@@ -79,7 +80,7 @@ def test_cuda_jit_unavailable_cuda_errors_clearly(
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(FakeCuda(available=False)))
 
     with pytest.raises(RuntimeError, match="CUDA is not available"):
-        CUDAJitModifier(functions=["my_kernel"]).before_node(
+        _make_cuda_jit(functions=["my_kernel"]).before_node(
             node=_node(),
             inputs={},
             ctx={"cuda_jit_functions": {"my_kernel": _kernel}},
@@ -92,7 +93,7 @@ def test_cuda_jit_missing_function_in_context_errors(
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(FakeCuda()))
 
     with pytest.raises(KeyError, match="missing function 'missing'"):
-        CUDAJitModifier(functions=["missing"]).before_node(
+        _make_cuda_jit(functions=["missing"]).before_node(
             node=_node(),
             inputs={},
             ctx={"cuda_jit_functions": {"my_kernel": _kernel}},
@@ -106,7 +107,7 @@ def test_cuda_jit_compiles_named_functions_into_context(
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(cuda))
     ctx: dict[str, Any] = {"cuda_jit_functions": {"my_kernel": _kernel}}
 
-    CUDAJitModifier(functions=["my_kernel"]).before_node(
+    _make_cuda_jit(functions=["my_kernel"]).before_node(
         node=_node(),
         inputs={},
         ctx=ctx,
@@ -132,7 +133,7 @@ def test_cuda_jit_reuses_cached_function_for_same_node_and_name(
     cuda = FakeCuda()
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(cuda))
     ctx: dict[str, Any] = {"cuda_jit_functions": {"my_kernel": _kernel}}
-    modifier = CUDAJitModifier(functions=["my_kernel"])
+    modifier = _make_cuda_jit(functions=["my_kernel"])
 
     modifier.before_node(node=_node(), inputs={}, ctx=ctx)
     modifier.before_node(node=_node(), inputs={}, ctx=ctx)
@@ -155,7 +156,7 @@ def test_cuda_jit_compiles_same_function_for_different_node(
     cuda = FakeCuda()
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(cuda))
     ctx: dict[str, Any] = {"cuda_jit_functions": {"my_kernel": _kernel}}
-    modifier = CUDAJitModifier(functions=["my_kernel"])
+    modifier = _make_cuda_jit(functions=["my_kernel"])
 
     modifier.before_node(node=_node("stage.A"), inputs={}, ctx=ctx)
     modifier.before_node(node=_node("stage.B"), inputs={}, ctx=ctx)
@@ -179,7 +180,7 @@ def test_cuda_jit_compiles_different_function_name_separately(
         }
     }
 
-    CUDAJitModifier(functions=["my_kernel", "other_kernel"]).before_node(
+    _make_cuda_jit(functions=["my_kernel", "other_kernel"]).before_node(
         node=_node(),
         inputs={},
         ctx=ctx,
@@ -205,7 +206,7 @@ def test_cuda_jit_invalid_cache_type_errors_clearly(
         ValueError,
         match=escape("ctx['cuda_jit_cache']"),
     ):
-        CUDAJitModifier(functions=["my_kernel"]).before_node(
+        _make_cuda_jit(functions=["my_kernel"]).before_node(
             node=_node(),
             inputs={},
             ctx={
@@ -221,7 +222,7 @@ def test_cuda_jit_non_callable_function_errors(
     monkeypatch.setitem(sys.modules, "numba", FakeNumba(FakeCuda()))
 
     with pytest.raises(TypeError, match="is not callable"):
-        CUDAJitModifier(functions=["my_kernel"]).before_node(
+        _make_cuda_jit(functions=["my_kernel"]).before_node(
             node=_node(),
             inputs={},
             ctx={"cuda_jit_functions": {"my_kernel": object()}},
@@ -230,7 +231,7 @@ def test_cuda_jit_non_callable_function_errors(
 
 def test_cuda_jit_rejects_unsupported_mode() -> None:
     with pytest.raises(ValueError, match="unsupported mode 'auto'"):
-        CUDAJitModifier(functions=["my_kernel"], mode="auto")
+        _make_cuda_jit(functions=["my_kernel"], mode="auto")
 
 
 def test_cuda_jit_registry_entry_resolves() -> None:
@@ -243,9 +244,9 @@ def test_cuda_jit_registry_entry_resolves() -> None:
     )
     registry = yaml.safe_load(registry_path.read_text(encoding="utf-8"))["registry"]
 
-    entry = load_runtime_entry(registry, "execution_modifiers", "cuda.jit")
+    entry = load_runtime_entry(registry, "hooks", "cuda.jit")
 
-    assert load_object(entry["impl"]) is CUDAJitModifier
+    assert load_object(entry["impl"]) is CUDAJit
 
 
 def _kernel(x: Any) -> Any:
@@ -258,3 +259,7 @@ def _other_kernel(x: Any) -> Any:
 
 def _node(node_id: str = "stage.HeavyInference") -> Any:
     return type("Node", (), {"id": node_id})()
+
+
+def _make_cuda_jit(**params: Any) -> CUDAJit:
+    return CUDAJit(CUDAJitParams(**params))

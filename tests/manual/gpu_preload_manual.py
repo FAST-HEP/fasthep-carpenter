@@ -4,7 +4,7 @@ from typing import Any
 
 import numpy as np
 
-from fasthep_carpenter.runtime.modifiers.gpu_preload import GPUPreloadModifier
+from fasthep_carpenter.hooks.gpu_preload import GPUPreload, GPUPreloadParams
 
 
 def main() -> None:
@@ -28,7 +28,7 @@ def main() -> None:
     inputs: dict[str, Any] = {"stream": {"Muon_Pt": np.asarray([1.0, 2.0, 3.0])}}
     ctx: dict[str, Any] = {}
 
-    GPUPreloadModifier(fields=["Muon_Pt"]).before_node(
+    GPUPreload(GPUPreloadParams(fields=("Muon_Pt",))).before_node(
         node=node,
         inputs=inputs,
         ctx=ctx,
