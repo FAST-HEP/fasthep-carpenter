@@ -12,6 +12,17 @@ stays empty.
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-16
+
+### Added
+
+- **Breaking**: **hist**: Complete hep.hist params in a compile.node hook (2026-12-15)
+- **Breaking**: **hooks**: Move the GPU execution modifiers to modify hooks (2026-12-15)
+
+### Fixed
+
+- **hooks**: Pass tuples to the GPU hook params in the manual tests (2026-12-15)
+
 ## [2026.12.1] - 2026-12-11
 
 ### Added
