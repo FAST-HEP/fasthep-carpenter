@@ -45,7 +45,7 @@ class RootTreeSchema:
     """Metadata-only ROOT tree schema descriptor.
 
     This intentionally carries branch metadata without materialising event arrays.
-    Curator's schema observer consumes it via duck typing so Flow can inspect
+    Curator's schema snapshot hook consumes it via duck typing so Flow can inspect
     remote ROOT schemas without forcing ``TTree.arrays()``.
     """
 
