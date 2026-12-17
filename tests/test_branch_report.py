@@ -8,6 +8,8 @@ import numpy as np
 import pytest
 import uproot
 import yaml
+from hepflow.workflow_fields import describe_workflow_fields
+
 from fasthep_carpenter.branch_report import branch_report, report_to_dict
 
 SKIM_OUTPUT = "build/skim/artifacts/files/skim/sample/0_0.root"
@@ -144,3 +146,29 @@ def test_unreadable_first_file_points_to_the_file_option(
     with pytest.raises(ValueError, match=r"gone\.root.*--file"):
         branch_report(stages["skim"], [stages["analysis"]], file=str(missing))
 
+
+@pytest.mark.parametrize(
+    ("write", "generated"),
+    [
+        ({"path": "a.root", "format": "ttree"}, ("n{field}",)),
+        (
+            {"path": "a.root", "format": "ttree", "shared_counters": True},
+            ("n{field}", "n{collection}"),
+        ),
+        ({"path": "a.root"}, ()),
+    ],
+)
+def test_root_tree_writer_declares_the_counters_it_generates(
+    tmp_path: Path, write: dict[str, Any], generated: tuple[str, ...]
+) -> None:
+    workflow = _workflow(
+        tmp_path / "w.yaml",
+        files=["nano.root"],
+        tree="Events",
+        variables=[{"name": "pt2", "expr": "pt * 2"}],
+        write=write,
+    )
+
+    (writer,) = describe_workflow_fields(workflow).writers
+
+    assert writer.generated == generated
