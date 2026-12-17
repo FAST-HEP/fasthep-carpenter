@@ -554,10 +554,7 @@ def test_clean_params_collection_references_are_visible_to_data_flow(
     assert plan.data_flow["consumers"]["selected_photons_pt"] == [
         "stage.PhotonTightCleanAgainstLeptons"
     ]
-    assert plan.data_flow["origins"]["cleaned_photons"] == {
-        "kind": "produced",
-        "node": "stage.PhotonTightCleanAgainstLeptons",
-    }
+    assert "cleaned_photons" not in plan.data_flow["origins"]
     assert plan.data_flow["origins"]["nremoved_photon_overlap"] == {
         "kind": "produced",
         "node": "stage.PhotonTightCleanAgainstLeptons",

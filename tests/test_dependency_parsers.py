@@ -194,10 +194,11 @@ def test_clean_dependencies_expose_param_collection_references() -> None:
         "selected_electrons_phi",
     }
     assert deps.produces == {
-        "cleaned_photons",
         "ncleaned_photons",
         "nremoved_photon_overlap",
     }
+    # the bare collection name only exists for record-valued input
+    assert deps.produces_if_input == {"cleaned_photons": "selected_photons"}
 
 
 def test_clean_dependencies_require_source_sort_field_only_when_sorting() -> None:
@@ -246,7 +247,6 @@ def test_clean_dependencies_expand_collection_relative_fields() -> None:
         "selected_tight_Muon_phi",
     } <= deps.consumes
     assert {
-        "cleaned_veto_Electron",
         "cleaned_veto_Electron_pt",
         "cleaned_veto_Electron_eta",
         "cleaned_veto_Electron_phi",
