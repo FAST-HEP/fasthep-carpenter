@@ -83,7 +83,12 @@ CLEAN_SPEC = {
     },
     "provides": {
         "symbols": [
-            {"from": "params.output", "kind": "field_list"},
+            # a bare collection field exists only for record-valued input; flat input gives columns
+            {
+                "from": "params.output",
+                "kind": "field_list",
+                "when_input_has": "params.source",
+            },
             {
                 "from": "params.output",
                 "kind": "field_prefix",

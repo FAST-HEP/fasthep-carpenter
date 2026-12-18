@@ -55,6 +55,17 @@ ROOT_TREE_WRITE_SPEC = {
             }
         ]
     },
+    # A TTree gets counter branches for its jagged branches: one per branch, or with
+    # shared_counters one per collection. An RNTuple has none.
+    "provides": {
+        "generated_fields": [
+            {"template": "n{field}", "when": {"params.format": "ttree"}},
+            {
+                "template": "n{collection}",
+                "when": {"params.format": "ttree", "params.shared_counters": True},
+            },
+        ]
+    },
 }
 
 
@@ -149,7 +160,9 @@ def run_root_tree_write(
             "writer_manifest": manifest_record,
         },
     )
-    _set_reference_field(result, "producer_node", str(runtime_meta.get("node_id") or ""))
+    _set_reference_field(
+        result, "producer_node", str(runtime_meta.get("node_id") or "")
+    )
     _set_reference_field(result, "output_name", "artifact")
     _set_reference_field(result, "dataset_name", manifest_record["dataset"])
     _set_reference_field(result, "partition_id", manifest_record.get("partition_id"))
@@ -265,7 +278,9 @@ def _manifest_record(
         "tree": tree,
         "format": output_format,
         "root_classname": root_classname,
-        "dataset": str(ctx.get("dataset_name") or partition.get("dataset") or "dataset"),
+        "dataset": str(
+            ctx.get("dataset_name") or partition.get("dataset") or "dataset"
+        ),
         "partition_id": partition.get("id"),
         "partition": _partition_index(partition),
         "attempt": int(ctx.get("attempt") or 0),
