@@ -749,6 +749,7 @@ def test_root_tree_source_accepts_stream_type() -> None:
             datasets=[],
             tree="events",
             stream_type="event_stream",
+            read_all_branches=True,
         )
         == {}
     )
@@ -784,11 +785,63 @@ def test_root_tree_source_allows_remote_root_uri(
             }
         ],
         tree="Events",
+        read_all_branches=True,
     )
 
     assert opened == ["root://example.test//store/data.root"]
     assert isinstance(result, dict)
     assert "DoubleMuon" in result
+
+
+def _fields(result: Any, dataset: str) -> list[str]:
+    assert isinstance(result, dict)
+    return sorted(result[dataset].fields)
+
+
+def _write_two_branch_file(tmp_path: Path) -> Path:
+    path = tmp_path / "events.root"
+    with uproot.recreate(path) as handle:
+        handle["Events"] = {"Muon_pt": [1.0, 2.0], "Muon_eta": [0.1, 0.2]}
+    return path
+
+
+def test_root_tree_source_warns_when_it_reads_every_branch_unasked(
+    tmp_path: Path,
+) -> None:
+    datasets = [{"name": "d", "files": [str(_write_two_branch_file(tmp_path))]}]
+
+    with pytest.warns(FutureWarning, match="read_all_branches: true") as record:
+        result = run_root_tree_source(datasets=datasets, tree="Events")
+
+    assert len(record) == 1
+    assert "error in a" in str(record[0].message)
+    assert _fields(result, "d") == ["Muon_eta", "Muon_pt"]
+
+
+def test_root_tree_source_reads_every_branch_without_warning_when_asked(
+    tmp_path: Path,
+) -> None:
+    datasets = [{"name": "d", "files": [str(_write_two_branch_file(tmp_path))]}]
+
+    result = run_root_tree_source(
+        datasets=datasets, tree="Events", read_all_branches=True
+    )
+
+    assert _fields(result, "d") == ["Muon_eta", "Muon_pt"]
+
+
+def test_root_tree_source_does_not_warn_with_a_branch_list_or_for_metadata(
+    tmp_path: Path,
+) -> None:
+    datasets = [{"name": "d", "files": [str(_write_two_branch_file(tmp_path))]}]
+
+    listed = run_root_tree_source(
+        datasets=datasets, tree="Events", branches=["Muon_pt"]
+    )
+    schema = run_root_tree_source(datasets=datasets, tree="Events", metadata_only=True)
+
+    assert _fields(listed, "d") == ["Muon_pt"]
+    assert _fields(schema, "d") == ["Muon_eta", "Muon_pt"]
 
 
 def test_root_tree_source_metadata_only_does_not_call_arrays(monkeypatch) -> None:
