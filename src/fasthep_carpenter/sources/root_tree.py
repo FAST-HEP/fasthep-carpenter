@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,7 @@ ROOT_TREE_SOURCE_SPEC = {
             "default": "event_stream",
         },
         "branches": {"type": "list[string]", "required": False, "default": None},
+        "read_all_branches": {"type": "boolean", "required": False, "default": False},
         "missing_branches": {
             "type": "string",
             "required": False,
@@ -61,6 +63,7 @@ def run_root_tree_source(
     tree: str,
     stream_type: str | None = None,
     branches: list[str] | None = None,
+    read_all_branches: bool = False,
     missing_branches: str = "error",
     start: int | None = None,
     stop: int | None = None,
@@ -70,10 +73,24 @@ def run_root_tree_source(
     """
     Load ROOT TTrees for each dataset and return a dataset-keyed event stream.
 
+    ``branches`` is the list of branches to read, normally filled in by the compiler
+    from what the stages require. Without one every branch of the tree is read; say
+    so with ``read_all_branches: true``. Reading everything without saying so warns
+    (``FutureWarning``) and will be an error in a later release.
+
     Current representation:
       {dataset_name: awkward.Array}
     """
     del stream_type
+    if not branches and not read_all_branches and not metadata_only:
+        warnings.warn(
+            f"root_tree source reads every branch of tree {tree!r}: no branch list "
+            "was given or derived from the workflow. Set 'read_all_branches: true' "
+            "to read everything on purpose; without it this will be an error in a "
+            "later release.",
+            FutureWarning,
+            stacklevel=2,
+        )
     defaults = dict(defaults or {})
     ctx = dict(ctx or {})
     partition = ctx.get("partition")
